@@ -78,7 +78,7 @@ export const meta = {
     "en": "HeyGen avatars, voice cloning, Video Agent, HyperFrames and media generation",
     "zh": "HeyGen 形象和音色克隆、Video Agent、HyperFrames 与媒体生成"
   },
-  "version": "1.5.0",
+  "version": "1.5.1",
   "author": {
     "name": "ByAiden",
     "url": "https://github.com/ByAiden"
@@ -2128,6 +2128,19 @@ export const native = {
   },
   imageStatus: statusPresenter("image"),
   error: function (ctx, error) {
+    // The host maps upstream 400s to invalid_request and puts the JSON reply in message.
+    if (ctx.method === "POST" && (ctx.path === PATHS.video || ctx.path === "/" + meta.key + PATHS.video) &&
+        error.httpStatus === 400 && error.code === "invalid_request" && typeof error.message === "string" && error.message.length <= 8192) {
+      let reply;
+      try {
+        reply = JSON.parse(error.message);
+      } catch (_) {
+        // Local validation messages are plain text.
+      }
+      if (reply && reply.error && reply.error.code === "content_policy_violation") {
+        return { error: { code: "content_policy_violation", message: "Video rejected by content policy" } };
+      }
+    }
     return { error: { code: error.code || "invalid_request", message: error.message } };
   },
 };

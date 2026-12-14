@@ -90,6 +90,22 @@ test("engine in the body picks the model when none is given", () => {
   assert.equal(native.createVideo(json(plain)).model, "heygen-avatar-iv");
 });
 
+test("native video 400 preserves only the structured content policy code", () => {
+  const ctx = { ...json({}), path: "/v3/videos" };
+  const rejection = { code: "content_policy_violation", message: "private detail" };
+  const err = { httpStatus: 400, code: "invalid_request", message: JSON.stringify({ error: rejection }) };
+  const reply = native.error(ctx, err);
+  assert.deepEqual(reply, { error: { code: rejection.code, message: "Video rejected by content policy" } });
+  assert.deepEqual(native.error({ ...ctx, path: "/byaiden_heygen/v3/videos" }, err), reply);
+  assert.deepEqual(native.error(ctx, { ...err, message: JSON.stringify(reply) }), reply);
+  for (const message of ["content_policy_violation", "{", "null", JSON.stringify({error: {code: "invalid_parameter", message: rejection.code}}),
+    JSON.stringify({error: {...rejection, message: 'x'.repeat(8192)}})]) {
+    assert.equal(native.error(ctx, { ...err, message }).error.code, "invalid_request");
+  }
+  assert.equal(native.error(ctx, { ...err, httpStatus: 409, code: "request_conflict" }).error.code, "request_conflict");
+  assert.equal(native.error({ ...ctx, path: "/v3/models/audio/voices" }, err).error.code, "invalid_request");
+});
+
 test("talking photo runs on Avatar IV", () => {
   const intent = native.createVideo(json({ model: "heygen-avatar-iv", image: "https://x/p.jpg", script: "Hi", voice_id: "v", expressiveness: "high" }));
   assert.equal(intent.action, "talking_photo");

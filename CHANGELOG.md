@@ -1,12 +1,16 @@
 ---
 changelogVersion: 1
 plugin: "byaiden_heygen"
-version: "1.5.0"
+version: "1.5.1"
 locale: "en"
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
+
+## [1.5.1]
+
+- Native video submissions preserve an explicit `content_policy_violation` on HTTP 400 without returning private upstream details.
 
 ## [1.5.0]
 

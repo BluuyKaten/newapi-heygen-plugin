@@ -1,10 +1,14 @@
 ---
 changelogVersion: 1
 plugin: "byaiden_heygen"
-version: "1.5.0"
+version: "1.5.1"
 locale: "zh-CN"
 ---
 # Changelog
+
+## [1.5.1]
+
+- 原生视频提交收到 HTTP 400 且明确返回 `content_policy_violation` 时保留审核错误码，不回显上游详情。
 
 ## [1.5.0]
 
