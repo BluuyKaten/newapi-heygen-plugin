@@ -12,6 +12,12 @@ const context = (intent, extra) => Object.assign({
   publicTaskId: "task_public", upstream: { kind: "vendor" },
 }, extra);
 
+test("text avatar forwards only the bounded description and name", () => {
+  const body = { type: "prompt", name: "Presenter", prompt: "A presenter in a studio" };
+  assert.deepEqual(plugin.buildSubmitRequest(context(native.createAvatarClone(json(body)))).body, body);
+  assert.throws(() => native.createAvatarClone(json({ ...body, file: media })), /file/);
+});
+
 test("digital twin returns a reusable look ID and a separate gateway task ID", () => {
   const intent = native.createAvatarClone(json({ type: "digital_twin", name: "Speaker", file: media }));
   const driver = context(intent);
@@ -48,6 +54,11 @@ test("the consent submission uses the group from the caller's verified digital t
   assert.throws(() => plugin.buildSubmitRequest(Object.assign({}, driver, { originTasks: [{ ...origin, status: "IN_PROGRESS" }] })), /completed digital twin/);
   const request = plugin.buildSubmitRequest(Object.assign({}, driver, { originTasks: [origin] }));
   assert.equal(request.url, BASE + "/v3/avatars/group_1/consent");
+  const video = native.createAvatarConsent(json({ consent_video: media }, { group_id: "task_public" }));
+  const videoRequest = plugin.buildSubmitRequest(context(video, { originTasks: [origin] }));
+  assert.deepEqual(videoRequest.body, { consent_video: media });
+  assert.throws(() => native.createAvatarConsent(json({ consent_video: media,
+    reroute_url: "https://example.org" }, { group_id: "task_public" })), /mutually exclusive/);
   assert.deepEqual(request.body, {});
   const parsed = plugin.parseSubmitResponse(driver, { body: { data: {
     avatar_group: { id: "group_1", consent_status: "pending" }, url: "https://app.heygen.com/consent/token",

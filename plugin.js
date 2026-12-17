@@ -78,7 +78,7 @@ export const meta = {
     "en": "HeyGen avatars, voice cloning, Video Agent, HyperFrames and media generation",
     "zh": "HeyGen 形象和音色克隆、Video Agent、HyperFrames 与媒体生成"
   },
-  "version": "1.5.1",
+  "version": "1.5.2",
   "author": {
     "name": "ByAiden",
     "url": "https://github.com/ByAiden"
@@ -1190,6 +1190,8 @@ function reservedFacts(request, model) {
   if (kind === "translation") return { seconds: spanSeconds(body), mode: body.mode, audio_only: body.translate_audio_only === true };
   if (CLONE_KINDS.includes(kind)) return { requests: request.action === "avatar_consent" ? 0 : 1 };
   if (kind === "agent") return { seconds: UNKNOWN_MEDIA_SECONDS };
+  // HyperFrames duration is learned from the completed render. Keep the
+  // v1.5.1 reservation until HeyGen reports the actual duration.
   if (kind === "hyperframes") return { seconds: UNKNOWN_MEDIA_SECONDS, resolution: body.resolution || "1080p", frame_rate: hyperframesFrameRate(body.fps) };
   return { seconds: spanSeconds(body), mode: body.mode };
 }
@@ -1458,6 +1460,12 @@ function cloneMedia(value, name, prefix, maxBytes) {
 }
 
 function avatarCloneRequest(source) {
+  if (source.type === "prompt") {
+    rejectUnknown(source, ["model", "type", "name", "prompt"]);
+    const prompt = requiredString(source.prompt, "prompt");
+    if (prompt.length > 1000) throw new Error("prompt exceeds 1000 characters");
+    return { action: "avatar_clone", body: { type: "prompt", name: requiredString(source.name, "name"), prompt } };
+  }
   rejectUnknown(source, ["model", "type", "name", "file"]);
   const type = enumValue(source.type, "type", ["photo", "digital_twin"]);
   return {
@@ -1471,8 +1479,12 @@ function avatarCloneRequest(source) {
 }
 
 function avatarConsentRequest(source) {
-  rejectUnknown(source, ["model", "avatar_task_id", "reroute_url"]);
+  rejectUnknown(source, ["model", "avatar_task_id", "reroute_url", "consent_video"]);
   const body = { avatar_task_id: requiredString(source.avatar_task_id, "avatar_task_id") };
+  if (present(source.consent_video)) {
+    if (present(source.reroute_url)) throw new Error("consent_video and reroute_url are mutually exclusive");
+    body.consent_video = cloneMedia(source.consent_video, "consent_video", "video/", 16000000);
+  }
   const reroute = optionalString(source.reroute_url, "reroute_url", MAX_TEXT_FIELD);
   if (reroute) {
     if (!/^https:\/\/[^/\s?#]+(?:[/?#][^\s]*)?$/i.test(reroute)) throw new Error("reroute_url must be an HTTPS URL");
@@ -1567,6 +1579,7 @@ function cloneSubmitTarget(ctx, kind, source) {
     : trimmed(look.group_id || (group && group.id));
   if (!groupID) throw new Error("HeyGen has not returned a group for this digital twin");
   const body = input.reroute_url ? { reroute_url: input.reroute_url } : {};
+  if (input.consent_video) body.consent_video = input.consent_video;
   return { path: AVATAR_CLONE_PATH + "/" + encodeURIComponent(groupID) + "/consent", body: body };
 }
 
@@ -1708,10 +1721,11 @@ const cloneNative = {
   },
   createAvatarConsent: function (ctx) {
     const source = !ctx.body || ctx.body.kind === "none" ? {} : jsonBody(ctx);
-    rejectUnknown(source, ["model", "reroute_url"]);
+    rejectUnknown(source, ["model", "reroute_url", "consent_video"]);
     const taskId = requiredString(ctx.params && ctx.params.group_id, "group_id");
     const model = bodyModel(source, AVATAR_CLONE_MODEL, "avatar_clone");
-    const intent = submitIntent(model, avatarConsentRequest({ avatar_task_id: taskId, reroute_url: source.reroute_url }));
+    const intent = submitIntent(model, avatarConsentRequest({ avatar_task_id: taskId,
+      reroute_url: source.reroute_url, consent_video: source.consent_video }));
     intent.originTaskIds = [taskId];
     return intent;
   },
